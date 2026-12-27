@@ -1,0 +1,15 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="ArduinoAPI/ArduinoAPI.csproj" />
+  <Project Path="ORCA.Core/ORCA.Core.csproj" />
+  <Project Path="ORCA.GUI/ORCA.GUI.csproj" />
+  <Project Path="ORCA.Headless.Tests/ORCA.Headless.Tests.csproj" />
+  <Project Path="ORCA.Headless/ORCA.Headless.csproj" />
+  <Project Path="ORCA.Runtime/ORCA.Runtime.csproj" />
+  <Project Path="ORCA.Tests/ORCA.Tests.csproj" />
+  <Project Path="SamplePlugin/SamplePlugin.csproj" />
+</Solution>
