@@ -23,6 +23,8 @@ namespace GCController
         {
             InitializeComponent();
 
+            デーモンToolStripMenuItem.DropDown.Closing += デーモンToolStripMenuItem_DropDownClosing;
+
             var back = Color.White; //Color.FromArgb(0x202020);
             scriptBox.ColorScheme.BackColor = back;
             //scriptBox.ColorScheme.SetColor(CharClass.Normal, Color.White, back);
@@ -379,5 +381,131 @@ namespace GCController
         {
             dTR有効化ToolStripMenuItem.Checked ^= true;
         }
+
+        private const int DaemonConnectTimeout = 2000;
+        private const int DaemonStartupTimeout = 10000;
+        private const int DaemonStatusTimeout = 5000;
+
+        private async Task SendToDaemonAsync(string command, params string[] args)
+        {
+            if (!DaemonClient.IsRunning())
+            {
+                logBox.AppendText("デーモンが起動していません\r\n");
+                return;
+            }
+
+            try
+            {
+                var response = await DaemonClient.SendAsync(DaemonConnectTimeout, command, args);
+                logBox.AppendText(string.Join(" ", response.Lines) + Environment.NewLine);
+            }
+            catch (TimeoutException)
+            {
+                logBox.AppendText("デーモンに接続できませんでした\r\n");
+            }
+            catch (Exception ex)
+            {
+                logBox.AppendText(ex.Message + Environment.NewLine);
+            }
+        }
+
+        private static async Task<bool> WaitForDaemonStartup(int timeout)
+        {
+            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+            while (!DaemonClient.IsRunning())
+            {
+                if (stopwatch.ElapsedMilliseconds >= timeout) return false;
+                await Task.Delay(100);
+            }
+            return true;
+        }
+
+        private int daemonStatusRequestId;
+        private ToolStripItem lastClickedMenuItem;
+
+        private async Task UpdateDaemonStatusAsync()
+        {
+            var requestId = ++daemonStatusRequestId;
+            デーモン状態ToolStripMenuItem.Text = "（取得中…）";
+
+            string status;
+            try
+            {
+                status = await DaemonClient.QueryStatusAsync(DaemonStatusTimeout) ? "起動中" : "停止済み";
+            }
+            catch (Exception)
+            {
+                status = "エラー";
+            }
+
+            // 取得中に再取得が始まっていたら古い結果は捨てる
+            if (requestId == daemonStatusRequestId) デーモン状態ToolStripMenuItem.Text = status;
+        }
+
+        private async void デーモンToolStripMenuItem_DropDownOpening(object sender, EventArgs e)
+            => await UpdateDaemonStatusAsync();
+
+        private void デーモンToolStripMenuItem_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
+            => lastClickedMenuItem = e.ClickedItem;
+
+        private async void デーモン状態ToolStripMenuItem_Click(object sender, EventArgs e)
+            => await UpdateDaemonStatusAsync();
+
+        private void デーモンToolStripMenuItem_DropDownClosing(object sender, ToolStripDropDownClosingEventArgs e)
+        {
+            // 再取得の結果が見えるよう、状態表示のクリックではメニューを閉じないようにする
+            if (e.CloseReason == ToolStripDropDownCloseReason.ItemClicked && lastClickedMenuItem == デーモン状態ToolStripMenuItem) e.Cancel = true;
+        }
+
+        private async void 起動ToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            起動ToolStripMenuItem.Enabled = false;
+            try
+            {
+                if (DaemonClient.IsRunning())
+                {
+                    logBox.AppendText("デーモンはすでに起動しています\r\n");
+                    return;
+                }
+
+                var startInfo = new System.Diagnostics.ProcessStartInfo("orca", "daemon")
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                };
+                using (System.Diagnostics.Process.Start(startInfo)) { }
+
+                logBox.AppendText(await WaitForDaemonStartup(DaemonStartupTimeout) ? "デーモンを起動しました\r\n" : "デーモンの起動を確認できませんでした\r\n");
+            }
+            catch (Exception ex)
+            {
+                logBox.AppendText($"デーモンを起動できませんでした: {ex.Message}\r\n");
+            }
+            finally
+            {
+                起動ToolStripMenuItem.Enabled = true;
+            }
+        }
+
+        private async void 終了ToolStripMenuItem_Click(object sender, EventArgs e)
+            => await SendToDaemonAsync("shutdown");
+
+        private async void ポート接続ToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            if (!portsNameBox.Enabled)
+            {
+                logBox.AppendText("接続可能なポートが見つかりませんでした\r\n");
+                return;
+            }
+
+            var args = new List<string> { portsNameBox.Text };
+            if (!rTS有効化ToolStripMenuItem.Checked) args.Add("--no-rts");
+            if (!dTR有効化ToolStripMenuItem.Checked) args.Add("--no-dtr");
+            await SendToDaemonAsync("connect", args.ToArray());
+        }
+
+        private async void ポート切断ToolStripMenuItem_Click(object sender, EventArgs e)
+            => await SendToDaemonAsync("disconnect");
     }
 }
