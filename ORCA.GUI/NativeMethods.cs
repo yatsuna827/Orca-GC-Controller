@@ -1,30 +1,28 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+﻿using System.Runtime.InteropServices;
+using System.Windows.Forms;
 
 namespace GCController
 {
-    static class NativeMethods
+    static partial class NativeMethods
     {
-        [System.Runtime.InteropServices.DllImport("user32.dll")]
-        private static extern short GetKeyState(int nVirtKey);
+        [LibraryImport("user32.dll")]
+        private static partial short GetKeyState(int nVirtKey);
 
-        public static bool IsKeyPress(System.Windows.Forms.Keys keyCode)
+        public static bool IsKeyPress(Keys keyCode)
         {
             return GetKeyState((int)keyCode) < 0;
         }
 
-        [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
-        private static extern bool WaitNamedPipe(string name, int timeout);
+        [LibraryImport("kernel32.dll", EntryPoint = "WaitNamedPipeW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool WaitNamedPipe(string name, int timeout);
 
         private const int ERROR_FILE_NOT_FOUND = 2;
 
         public static bool NamedPipeExists(string pipeName)
         {
             return WaitNamedPipe($@"\\.\pipe\{pipeName}", 1)
-                || System.Runtime.InteropServices.Marshal.GetLastWin32Error() != ERROR_FILE_NOT_FOUND;
+                || Marshal.GetLastPInvokeError() != ERROR_FILE_NOT_FOUND;
         }
     }
 }

@@ -2,32 +2,15 @@
 using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
-using System.Runtime.Serialization;
-using System.Runtime.Serialization.Json;
-using System.Text;
+using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace GCController
 {
-    [DataContract]
-    class DaemonRequest
-    {
-        [DataMember(Name = "command")]
-        public string Command { get; set; }
+    sealed record DaemonRequest(string Command, string[] Args);
 
-        [DataMember(Name = "args")]
-        public string[] Args { get; set; }
-    }
-
-    [DataContract]
-    class DaemonResponse
-    {
-        [DataMember(Name = "ok")]
-        public bool Ok { get; set; }
-
-        [DataMember(Name = "lines")]
-        public string[] Lines { get; set; }
-    }
+    sealed record DaemonResponse(bool Ok, string[] Lines);
 
     static class DaemonClient
     {
@@ -36,56 +19,37 @@ namespace GCController
         public static bool IsRunning() => NativeMethods.NamedPipeExists(PipeName);
 
         public static Task<bool> QueryStatusAsync(int timeout)
-            => Task.Run(() =>
+            => Task.Run(async () =>
             {
-                var startInfo = new ProcessStartInfo("orca", "status") { UseShellExecute = false, CreateNoWindow = true };
-                using (var process = Process.Start(startInfo))
+                var startInfo = new ProcessStartInfo("orca", ["status"]) { UseShellExecute = false, CreateNoWindow = true };
+                using var process = Process.Start(startInfo);
+                using var cts = new CancellationTokenSource(timeout);
+                try
                 {
-                    if (!process.WaitForExit(timeout))
-                    {
-                        process.Kill();
-                        throw new TimeoutException();
-                    }
-
-                    // orca statusは、デーモンに接続できなければ0以外で終了する
-                    return process.ExitCode == 0;
+                    await process.WaitForExitAsync(cts.Token);
                 }
+                catch (OperationCanceledException)
+                {
+                    process.Kill();
+                    throw new TimeoutException();
+                }
+
+                // orca statusは、デーモンに接続できなければ0以外で終了する
+                return process.ExitCode == 0;
             });
 
-        public static Task<DaemonResponse> SendAsync(int connectTimeout, string command, params string[] args)
-            => Task.Run(() =>
-            {
-                using (var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut))
-                {
-                    pipe.Connect(connectTimeout);
-
-                    var request = Serialize(new DaemonRequest { Command = command, Args = args });
-                    pipe.Write(request, 0, request.Length);
-
-                    using (var reader = new StreamReader(pipe, Encoding.UTF8, false, 1024, leaveOpen: true))
-                    {
-                        var line = reader.ReadLine();
-                        if (line is null) throw new IOException("デーモンから応答がありませんでした");
-
-                        return Deserialize(line);
-                    }
-                }
-            });
-
-        private static byte[] Serialize(DaemonRequest request)
+        public static async Task<DaemonResponse> SendAsync(int connectTimeout, string command, params string[] args)
         {
-            using (var stream = new MemoryStream())
-            {
-                new DataContractJsonSerializer(typeof(DaemonRequest)).WriteObject(stream, request);
-                stream.WriteByte((byte)'\n');
-                return stream.ToArray();
-            }
-        }
+            using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            await pipe.ConnectAsync(connectTimeout);
 
-        private static DaemonResponse Deserialize(string line)
-        {
-            using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(line)))
-                return (DaemonResponse)new DataContractJsonSerializer(typeof(DaemonResponse)).ReadObject(stream);
+            byte[] request = [.. JsonSerializer.SerializeToUtf8Bytes(new DaemonRequest(command, args), JsonSerializerOptions.Web), (byte)'\n'];
+            await pipe.WriteAsync(request);
+
+            using var reader = new StreamReader(pipe);
+            var line = await reader.ReadLineAsync() ?? throw new IOException("デーモンから応答がありませんでした");
+
+            return JsonSerializer.Deserialize<DaemonResponse>(line, JsonSerializerOptions.Web);
         }
     }
 }
