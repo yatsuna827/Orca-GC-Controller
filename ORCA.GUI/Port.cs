@@ -15,7 +15,7 @@ namespace GCController
         {
             if (IsOpen) return;
 
-            if (_port is null) _port = new SerialPort(portName, 4800) { RtsEnable = rts, DtrEnable = dtr };
+            _port ??= new SerialPort(portName, 4800) { RtsEnable = rts, DtrEnable = dtr };
             _port.Open();
         }
         public bool IsOpen { get => _port?.IsOpen ?? false; }

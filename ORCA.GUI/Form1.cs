@@ -1,9 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
 using System.Drawing;
-using System.Linq;
 using System.IO;
 using System.IO.Ports;
 using System.Threading;
@@ -33,14 +30,8 @@ namespace GCController
             scriptBox.ColorScheme.SetColor(CharClass.DocComment, Color.Green, back);
 
             var keywordHighlighter = new KeywordHighlighter();
-            keywordHighlighter.AddKeywordSet(new string[]
-            {
-                "Hit", "Press", "Start", "Wait"
-            }, CharClass.Keyword);
-            keywordHighlighter.AddKeywordSet(new string[]
-            {
-                "A", "B", "dD", "dL", "dR", "dU","L", "R", "Sl", "St", "tl", "X", "Y", "Z"
-            }, CharClass.Value);
+            keywordHighlighter.AddKeywordSet(["Hit", "Press", "Start", "Wait"], CharClass.Keyword);
+            keywordHighlighter.AddKeywordSet(["A", "B", "dD", "dL", "dR", "dU","L", "R", "Sl", "St", "tl", "X", "Y", "Z"], CharClass.Value);
             keywordHighlighter.AddRegex("-[a-z]=", CharClass.Keyword2);
             keywordHighlighter.AddRegex("-[0-9]", CharClass.Number);
             keywordHighlighter.AddLineHighlight("#", CharClass.DocComment);
@@ -163,11 +154,11 @@ namespace GCController
             {
                 var prev = ControllerInput.KeysAllUp;
                 var pressedMKey = false;
-                var nextFrame = (double)Environment.TickCount;
+                var nextFrame = (double)Environment.TickCount64;
                 var frameRate = 1000 / 60.0;
                 while (!token.IsCancellationRequested)
                 {
-                    if (Environment.TickCount >= nextFrame)
+                    if (Environment.TickCount64 >= nextFrame)
                     {
                         nextFrame += frameRate;
 
@@ -194,11 +185,11 @@ namespace GCController
                         {
                             if (macroScript != null)
                             {
-                                Invoke((MethodInvoker)(() => RunMacro()));
+                                Invoke(() => RunMacro());
                                 return;
                             }
 
-                            Invoke((MethodInvoker)(() => logBox.AppendText("マクロが検証されていません\r\n")));
+                            Invoke(() => logBox.AppendText("マクロが検証されていません\r\n"));
                         }
                         pressedMKey = pressing;
 
@@ -214,7 +205,7 @@ namespace GCController
         {
             try
             {
-                var script = scriptBox.Text.Replace("\r\n", "\n").Split(new[] { '\n', '\r' });
+                var script = scriptBox.Text.Replace("\r\n", "\n").Split(['\n', '\r']);
                 var parsers = MacroScript.GetDefaultParsers();
                 foreach (var (commandName, parser) in PluginLoader.Load(PluginLoader.DefaultDirectory))
                 {
@@ -328,34 +319,30 @@ namespace GCController
 
         private void 開くToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            using (var ofd = new OpenFileDialog()
+            using var ofd = new OpenFileDialog()
             {
                 Filter = "テキストファイル(*.txt)|*.txt|すべてのファイル(*.*)|*.*",
                 Title = "開くファイルを選択してください"
-            })
+            };
+            if (ofd.ShowDialog() == DialogResult.OK)
             {
-                if (ofd.ShowDialog() == DialogResult.OK)
-                {
-                    var txt = File.ReadAllText(ofd.FileName);
-                    if (SetScriptText(txt))
-                        currentFilePath = ofd.FileName;
-                }
+                var txt = File.ReadAllText(ofd.FileName);
+                if (SetScriptText(txt))
+                    currentFilePath = ofd.FileName;
             }
         }
 
         private void 名前を付けて保存ToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            using (var sfd = new SaveFileDialog()
+            using var sfd = new SaveFileDialog()
             {
                 Filter = "テキストファイル(*.txt)|*.txt|すべてのファイル(*.*)|*.*",
                 Title = "名前を付けて保存"
-            })
+            };
+            if (sfd.ShowDialog() == DialogResult.OK)
             {
-                if (sfd.ShowDialog() == DialogResult.OK)
-                {
-                    currentFilePath = sfd.FileName;
-                    File.WriteAllText(sfd.FileName, scriptBox.Text);
-                }
+                currentFilePath = sfd.FileName;
+                File.WriteAllText(sfd.FileName, scriptBox.Text);
             }
         }
 
@@ -499,10 +486,10 @@ namespace GCController
                 return;
             }
 
-            var args = new List<string> { portsNameBox.Text };
+            List<string> args = [portsNameBox.Text];
             if (!rTS有効化ToolStripMenuItem.Checked) args.Add("--no-rts");
             if (!dTR有効化ToolStripMenuItem.Checked) args.Add("--no-dtr");
-            await SendToDaemonAsync("connect", args.ToArray());
+            await SendToDaemonAsync("connect", [.. args]);
         }
 
         private async void ポート切断ToolStripMenuItem_Click(object sender, EventArgs e)
