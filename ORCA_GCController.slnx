@@ -11,5 +11,5 @@
   <Project Path="ORCA.Headless/ORCA.Headless.csproj" />
   <Project Path="ORCA.Runtime/ORCA.Runtime.csproj" />
   <Project Path="ORCA.Tests/ORCA.Tests.csproj" />
-  <Project Path="SamplePlugin/SamplePlugin.csproj" />
+  <Project Path="SamplePlugin/SamplePlugin.csproj" Id="a4e5792e-79b7-4371-a33f-9ed14e49a9d6" />
 </Solution>
